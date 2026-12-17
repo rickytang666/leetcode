@@ -55,6 +55,7 @@ CONFIG_PATH = ROOT_DIR / "lc.json"
 PROBLEM_TYPES = ("algorithms", "database", "javascript")
 
 SOLUTION_FILE_RE = re.compile(r"^solution-[1-9]\d*\.[^.]+$")
+PROBLEM_DIR_RE = re.compile(r"^(\d{4,})-")
 PROBLEM_SLUG_RE = re.compile(r"^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$")
 ALLOWED_SUPPORT_FILES = {"schema.py"}
 SQL_SCHEMA_LANG_SLUGS = {"mysql", "mssql", "oraclesql", "postgresql"}
@@ -169,7 +170,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_parser.set_defaults(func=add_problem)
 
     done_parser = subparsers.add_parser("done", help="stage and commit one completed problem")
-    done_parser.add_argument("problem_id", type=parse_problem_id, help="numeric leetcode frontend ID")
+    done_parser.add_argument(
+        "problem_id",
+        nargs="?",
+        type=parse_problem_id,
+        help="numeric leetcode frontend ID; default: the one problem folder with changes",
+    )
     done_parser.add_argument("--message", "-m", help='commit message, default: "add q<id>"')
     done_parser.add_argument("--push", action="store_true", help="push after a successful commit")
     done_parser.add_argument("--dry-run", action="store_true", help="show what would be committed without staging")
@@ -277,14 +283,20 @@ def add_problem(args: argparse.Namespace) -> int:
 
 
 def done_problem(args: argparse.Namespace) -> int:
-    problem_dir = resolve_local_problem_dir(args.problem_id)
+    if args.problem_id is None:
+        problem_dir = detect_changed_problem_dir()
+        problem_id = int(PROBLEM_DIR_RE.match(problem_dir.name).group(1))
+    else:
+        problem_id = args.problem_id
+        problem_dir = resolve_local_problem_dir(problem_id)
     validate_done_problem_dir(problem_dir)
 
-    message = args.message or f"add q{args.problem_id}"
+    message = args.message or f"add q{problem_id}"
     changed_paths = git_changed_paths(problem_dir)
 
-    print_heading(f"finishing q{args.problem_id}", color="cyan")
-    print_field("folder", problem_dir.relative_to(ROOT_DIR), value_style="cyan")
+    print_heading(f"finishing q{problem_id}", color="cyan")
+    folder_note = " (detected)" if args.problem_id is None else ""
+    print_field("folder", f"{problem_dir.relative_to(ROOT_DIR)}{folder_note}", value_style="cyan")
 
     if not changed_paths:
         print_field("status", "nothing to commit", value_style="yellow")
@@ -319,6 +331,33 @@ def done_problem(args: argparse.Namespace) -> int:
         print(styled("pushed", "bold", "green"))
 
     return 0
+
+
+def detect_changed_problem_dir() -> Path:
+    result = git_run(
+        ["status", "--porcelain", "-z", "--untracked-files=all", "--", *DIFFICULTY_DIRS.values()],
+        capture=True,
+    )
+    entries = result.stdout.split("\0")
+    dirs: set[Path] = set()
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if len(entry) < 4:
+            continue
+        if entry[0] in "RC":
+            index += 1  # -z puts a rename's source path in the next entry
+        parts = Path(entry[3:]).parts
+        if len(parts) >= 4 and PROBLEM_DIR_RE.match(parts[2]):
+            dirs.add(ROOT_DIR.joinpath(*parts[:3]))
+
+    if len(dirs) == 1:
+        return dirs.pop()
+    if not dirs:
+        raise LcError("no problem folder has changes; pass a problem ID")
+    paths = "\n".join(f"  - {path.relative_to(ROOT_DIR)}" for path in sorted(dirs))
+    raise LcError(f"several problem folders have changes; pass a problem ID:\n{paths}")
 
 
 def resolve_local_problem_dir(problem_id: int) -> Path:
