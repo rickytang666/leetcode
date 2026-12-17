@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -56,6 +57,7 @@ PROBLEM_TYPES = ("algorithms", "database", "javascript")
 
 SOLUTION_FILE_RE = re.compile(r"^solution-[1-9]\d*\.[^.]+$")
 PROBLEM_DIR_RE = re.compile(r"^(\d{4,})-")
+STARTERS_FILE = "lc-starters.json"
 PROBLEM_SLUG_RE = re.compile(r"^(?=.*[a-z])[a-z0-9]+(?:-[a-z0-9]+)*$")
 ALLOWED_SUPPORT_FILES = {"schema.py"}
 SQL_SCHEMA_LANG_SLUGS = {"mysql", "mssql", "oraclesql", "postgresql"}
@@ -253,6 +255,7 @@ def add_problem(args: argparse.Namespace) -> int:
     solution_path = next_solution_path(problem_dir, extension)
     solution_content = format_solution_content(snippet["code"], schemas, lang_slug)
     solution_path.write_text(solution_content, encoding="utf-8")
+    record_starter(solution_path, solution_content)
 
     print_heading(f"created {problem['id']}. {problem['title']}")
     print_field("folder", problem_dir.relative_to(ROOT_DIR), value_style="cyan")
@@ -292,6 +295,7 @@ def done_problem(args: argparse.Namespace) -> int:
         problem_id = args.problem_id
         problem_dir = resolve_local_problem_dir(problem_id)
     validate_done_problem_dir(problem_dir)
+    reject_untouched_starters(problem_dir)
 
     message = args.message or f"add q{problem_id}"
     push = args.push or (not args.no_push and push_on_done())
@@ -328,6 +332,7 @@ def done_problem(args: argparse.Namespace) -> int:
         return 0
 
     git_run(["commit", "-m", message, "--", str(problem_dir.relative_to(ROOT_DIR))])
+    forget_starters(problem_dir)
     print(f"\n{styled('committed', 'bold', 'green')}  {message}")
 
     if push:
@@ -362,6 +367,54 @@ def detect_changed_problem_dir() -> Path:
         raise LcError("no problem folder has changes; pass a problem ID")
     paths = "\n".join(f"  - {path.relative_to(ROOT_DIR)}" for path in sorted(dirs))
     raise LcError(f"several problem folders have changes; pass a problem ID:\n{paths}")
+
+
+def starters_path() -> Path:
+    # kept under .git so the record is never committed
+    result = git_run(["rev-parse", "--git-path", STARTERS_FILE], capture=True)
+    return ROOT_DIR / result.stdout.strip()
+
+
+def load_starters() -> dict[str, str]:
+    try:
+        starters = json.loads(starters_path().read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+    return starters if isinstance(starters, dict) else {}
+
+
+def save_starters(starters: dict[str, str]) -> None:
+    starters_path().write_text(json.dumps(starters, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def content_hash(content: str) -> str:
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def record_starter(solution_path: Path, content: str) -> None:
+    starters = load_starters()
+    starters[str(solution_path.relative_to(ROOT_DIR))] = content_hash(content)
+    save_starters(starters)
+
+
+def forget_starters(problem_dir: Path) -> None:
+    prefix = f"{problem_dir.relative_to(ROOT_DIR)}/"
+    starters = load_starters()
+    kept = {path: digest for path, digest in starters.items() if not path.startswith(prefix)}
+    if len(kept) != len(starters):
+        save_starters(kept)
+
+
+def reject_untouched_starters(problem_dir: Path) -> None:
+    starters = load_starters()
+    untouched = []
+    for path in sorted(problem_dir.iterdir()):
+        digest = starters.get(str(path.relative_to(ROOT_DIR)))
+        if digest and path.is_file() and content_hash(path.read_text(encoding="utf-8")) == digest:
+            untouched.append(path.name)
+    if untouched:
+        names = ", ".join(untouched)
+        raise LcError(f"{names} is still the untouched starter from lc add; write your solution or delete the file")
 
 
 def push_on_done() -> bool:
