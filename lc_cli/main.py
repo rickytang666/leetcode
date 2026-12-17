@@ -133,7 +133,7 @@ class ApiClient:
                 timeout=20,
             )
         except requests.RequestException as exc:
-            raise LcError(f"request failed for {path}: {exc}") from exc
+            raise LcError(f"Request failed for {path}: {exc}") from exc
 
         if response.ok:
             return response.json()
@@ -152,35 +152,35 @@ class ApiClient:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="lc", description="leetcode repo dx helpers")
+    parser = argparse.ArgumentParser(prog="lc", description="LeetCode repo DX helpers")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    add_parser = subparsers.add_parser("add", help="create a problem folder, README, and starter solution")
+    add_parser = subparsers.add_parser("add", help="Create a problem folder, README, and starter solution")
     add_parser.add_argument(
         "problem",
         type=parse_problem_ref,
-        help="numeric leetcode frontend ID or problem slug",
+        help="Numeric LeetCode frontend ID or problem slug",
     )
     add_parser.add_argument(
         "lang_slug",
         nargs="?",
-        help="leetcode language slug; default: per problem type from lc.json",
+        help="LeetCode language slug; default: per problem type from lc.json",
     )
-    add_parser.add_argument("--force-readme", action="store_true", help="regenerate README.md if it exists")
-    add_parser.add_argument("--force-schema", action="store_true", help="regenerate schema.py support file if it exists")
-    add_parser.add_argument("--no-open", action="store_true", help="do not open files in VS Code after writing")
+    add_parser.add_argument("--force-readme", action="store_true", help="Regenerate README.md if it exists")
+    add_parser.add_argument("--force-schema", action="store_true", help="Regenerate schema.py support file if it exists")
+    add_parser.add_argument("--no-open", action="store_true", help="Do not open files in VS Code after writing")
     add_parser.set_defaults(func=add_problem)
 
-    done_parser = subparsers.add_parser("done", help="stage and commit one completed problem")
+    done_parser = subparsers.add_parser("done", help="Stage and commit one completed problem")
     done_parser.add_argument(
         "problem_id",
         nargs="?",
         type=parse_problem_id,
-        help="numeric leetcode frontend ID; default: the one problem folder with changes",
+        help="Numeric LeetCode frontend ID; default: the one problem folder with changes",
     )
-    done_parser.add_argument("--message", "-m", help='commit message, default: "add q<id>"')
-    done_parser.add_argument("--push", "-p", action="store_true", help="push after a successful commit")
-    done_parser.add_argument("--dry-run", action="store_true", help="show what would be committed without staging")
+    done_parser.add_argument("--message", "-m", help='Commit message, default: "add q<id>"')
+    done_parser.add_argument("--push", "-p", action="store_true", help="Push after a successful commit")
+    done_parser.add_argument("--dry-run", action="store_true", help="Show what would be committed without staging")
     done_parser.set_defaults(func=done_problem)
 
     return parser
@@ -190,9 +190,9 @@ def parse_problem_id(value: str) -> int:
     try:
         problem_id = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError("problem ID must be an integer") from exc
+        raise argparse.ArgumentTypeError("Problem ID must be an integer") from exc
     if problem_id <= 0:
-        raise argparse.ArgumentTypeError("problem ID must be positive")
+        raise argparse.ArgumentTypeError("Problem ID must be positive")
     return problem_id
 
 
@@ -203,7 +203,7 @@ def parse_problem_ref(value: str) -> ProblemRef:
     if PROBLEM_SLUG_RE.fullmatch(value):
         return ProblemRef(kind="slug", value=value)
     raise argparse.ArgumentTypeError(
-        "problem must be a positive numeric ID or a lowercase slug using single hyphens"
+        "Problem must be a positive numeric ID or a lowercase slug using single hyphens"
     )
 
 
@@ -234,14 +234,14 @@ def add_problem(args: argparse.Namespace) -> int:
     if unexpected:
         paths = "\n".join(f"  - {path.relative_to(ROOT_DIR)}" for path in unexpected)
         raise LcError(
-            "found existing folder(s) for this problem outside the canonical path:\n"
+            "Found existing folder(s) for this problem outside the canonical path:\n"
             f"{paths}\n"
-            f"expected: {problem_dir.relative_to(ROOT_DIR)}\n"
-            "not moving anything automatically."
+            f"Expected: {problem_dir.relative_to(ROOT_DIR)}\n"
+            "Not moving anything automatically."
         )
 
     if problem_dir.exists() and not problem_dir.is_dir():
-        raise LcError(f"canonical path exists but is not a directory: {problem_dir}")
+        raise LcError(f"Canonical path exists but is not a directory: {problem_dir}")
 
     problem_dir.mkdir(parents=True, exist_ok=True)
 
@@ -255,29 +255,29 @@ def add_problem(args: argparse.Namespace) -> int:
     solution_path.write_text(solution_content, encoding="utf-8")
     record_starter(solution_path, solution_content)
 
-    print_heading(f"created {problem['id']}. {problem['title']}")
-    print_field("folder", problem_dir.relative_to(ROOT_DIR), value_style="cyan")
-    print_field("lang", f"{lang_slug}{lang_note}")
+    print_heading(f"Created {problem['id']}. {problem['title']}")
+    print_field("Folder", problem_dir.relative_to(ROOT_DIR), value_style="cyan")
+    print_field("Lang", f"{lang_slug}{lang_note}")
     if wrote_readme:
-        readme_status = "wrote README.md" + (" (formatted)" if formatted_readme else " (prettier failed, not formatted)")
+        readme_status = "Wrote README.md" + (" (formatted)" if formatted_readme else " (Prettier failed, not formatted)")
     else:
-        readme_status = "kept README.md"
+        readme_status = "Kept README.md"
     print_field(
-        "readme",
+        "README",
         readme_status,
         value_style="green" if formatted_readme else "yellow",
     )
     if schema_path:
         print_field(
-            "schema",
-            f"{'wrote' if schema_path.wrote else 'kept'} {schema_path.path.name}",
+            "Schema",
+            f"{'Wrote' if schema_path.wrote else 'Kept'} {schema_path.path.name}",
             value_style="green" if schema_path.wrote else "yellow",
         )
     elif has_embedded_sql_schema(schemas, lang_slug):
-        print_field("schema", f"embedded in {solution_path.name}", value_style="green")
+        print_field("Schema", f"Embedded in {solution_path.name}", value_style="green")
     else:
-        print_field("schema", "none", value_style="dim")
-    print_field("solution", f"wrote {solution_path.name}", value_style="green")
+        print_field("Schema", "None", value_style="dim")
+    print_field("Solution", f"Wrote {solution_path.name}", value_style="green")
 
     if not args.no_open:
         open_in_vscode(solution_path, readme_path)
@@ -298,43 +298,43 @@ def done_problem(args: argparse.Namespace) -> int:
     message = args.message or f"add q{problem_id}"
     changed_paths = git_changed_paths(problem_dir)
 
-    print_heading(f"finishing q{problem_id}", color="cyan")
+    print_heading(f"Finishing q{problem_id}", color="cyan")
     folder_note = " (detected)" if args.problem_id is None else ""
-    print_field("folder", f"{problem_dir.relative_to(ROOT_DIR)}{folder_note}", value_style="cyan")
+    print_field("Folder", f"{problem_dir.relative_to(ROOT_DIR)}{folder_note}", value_style="cyan")
 
     if not changed_paths:
-        print_field("status", "nothing to commit", value_style="yellow")
+        print_field("Status", "Nothing to commit", value_style="yellow")
         return 0
 
-    print(f"\n{styled('changes', 'bold')}")
+    print(f"\n{styled('Changes', 'bold')}")
     for path in changed_paths:
         print(f"  {styled(path, 'cyan')}")
-    print_field("commit", message)
-    print_field("push", "yes" if args.push else "no")
+    print_field("Commit", message)
+    print_field("Push", "Yes" if args.push else "No")
 
     outside_staged = git_staged_paths_outside(problem_dir)
     if outside_staged:
-        print(f"\n{styled('note:', 'bold', 'yellow')} unrelated staged changes will be left untouched:")
+        print(f"\n{styled('Note:', 'bold', 'yellow')} Unrelated staged changes will be left untouched:")
         for path in outside_staged:
             print(f"  {styled(path, 'dim')}")
 
     if args.dry_run:
-        print(f"\n{styled('dry run', 'bold', 'yellow')}  skipped git add and commit")
+        print(f"\n{styled('Dry run', 'bold', 'yellow')}  Skipped git add and commit")
         return 0
 
     git_run(["add", "-A", "--", str(problem_dir.relative_to(ROOT_DIR))])
 
     if git_run(["diff", "--cached", "--quiet", "--", str(problem_dir.relative_to(ROOT_DIR))], check=False).returncode == 0:
-        print_field("status", "nothing to commit", value_style="yellow")
+        print_field("Status", "Nothing to commit", value_style="yellow")
         return 0
 
     git_run(["commit", "-m", message, "--", str(problem_dir.relative_to(ROOT_DIR))])
     forget_starters(problem_dir)
-    print(f"\n{styled('committed', 'bold', 'green')}  {message}")
+    print(f"\n{styled('Committed', 'bold', 'green')}  {message}")
 
     if args.push:
         git_run(["push"])
-        print(styled("pushed", "bold", "green"))
+        print(styled("Pushed", "bold", "green"))
 
     return 0
 
@@ -361,9 +361,9 @@ def detect_changed_problem_dir() -> Path:
     if len(dirs) == 1:
         return dirs.pop()
     if not dirs:
-        raise LcError("no problem folder has changes; pass a problem ID")
+        raise LcError("No problem folder has changes; pass a problem ID")
     paths = "\n".join(f"  - {path.relative_to(ROOT_DIR)}" for path in sorted(dirs))
-    raise LcError(f"several problem folders have changes; pass a problem ID:\n{paths}")
+    raise LcError(f"Several problem folders have changes; pass a problem ID:\n{paths}")
 
 
 def starters_path() -> Path:
@@ -423,7 +423,7 @@ def resolve_local_problem_dir(problem_id: int) -> Path:
         )
     if len(matches) > 1:
         paths = "\n".join(f"  - {path.relative_to(ROOT_DIR)}" for path in matches)
-        raise LcError(f"multiple folders match q{problem_id}:\n{paths}")
+        raise LcError(f"Multiple folders match q{problem_id}:\n{paths}")
     return matches[0]
 
 
@@ -449,7 +449,7 @@ def validate_done_problem_dir(problem_dir: Path) -> None:
 
     if nonconvention_files:
         names = "\n".join(f"  - {name}" for name in nonconvention_files)
-        raise LcError(f"folder has non-convention files that Git would track:\n{names}")
+        raise LcError(f"Folder has non-convention files that Git would track:\n{names}")
 
 
 def git_changed_paths(problem_dir: Path) -> list[str]:
@@ -493,7 +493,7 @@ def fetch_problem(client: ApiClient, problem_ref: ProblemRef) -> dict[str, Any]:
     payload = client.get(problem_ref.api_path)
     problem = payload.get("problem")
     if not problem:
-        raise LcError(f'problem "{problem_ref.value}" was not found')
+        raise LcError(f'Problem "{problem_ref.value}" was not found')
     return problem
 
 
@@ -501,7 +501,7 @@ def fetch_snippets(client: ApiClient, problem_ref: ProblemRef) -> list[dict[str,
     payload = client.get(f"{problem_ref.api_path}/code-snippets")
     snippets = payload.get("code_snippets")
     if not isinstance(snippets, list):
-        raise LcError(f'code snippet response for problem "{problem_ref.value}" was malformed')
+        raise LcError(f'Code snippet response for problem "{problem_ref.value}" was malformed')
     return snippets
 
 
@@ -509,14 +509,14 @@ def fetch_schemas(client: ApiClient, problem_ref: ProblemRef) -> dict[str, list[
     payload = client.get(f"{problem_ref.api_path}/schemas")
     schemas = payload.get("schemas")
     if not isinstance(schemas, dict):
-        raise LcError(f'schema response for problem "{problem_ref.value}" was malformed')
+        raise LcError(f'Schema response for problem "{problem_ref.value}" was malformed')
 
     mysql_schemas = schemas.get("mysql_schemas") or []
     data_schemas = schemas.get("data_schemas") or []
     if not isinstance(mysql_schemas, list) or not all(isinstance(item, str) for item in mysql_schemas):
         raise LcError(f'SQL schema response for problem "{problem_ref.value}" was malformed')
     if not isinstance(data_schemas, list) or not all(isinstance(item, str) for item in data_schemas):
-        raise LcError(f'data schema response for problem "{problem_ref.value}" was malformed')
+        raise LcError(f'Data schema response for problem "{problem_ref.value}" was malformed')
     return {"mysql_schemas": mysql_schemas, "data_schemas": data_schemas}
 
 
@@ -579,10 +579,10 @@ def select_snippet(snippets: list[dict[str, Any]], lang_slug: str) -> dict[str, 
     available = sorted(slug for slug in (s.get("langSlug") for s in snippets) if isinstance(slug, str))
     if available:
         raise LcError(
-            f'problem does not support langSlug "{lang_slug}". '
+            f'Problem does not support langSlug "{lang_slug}". '
             f"Available: {', '.join(available)}"
         )
-    raise LcError("problem has no available code snippets")
+    raise LcError("Problem has no available code snippets")
 
 
 def canonical_problem_dir(problem: dict[str, Any]) -> Path:
@@ -590,11 +590,11 @@ def canonical_problem_dir(problem: dict[str, Any]) -> Path:
     difficulty = problem.get("difficulty")
     difficulty_dir = DIFFICULTY_DIRS.get(difficulty)
     if not difficulty_dir:
-        raise LcError(f'unknown difficulty "{difficulty}" for problem {problem_id}')
+        raise LcError(f'Unknown difficulty "{difficulty}" for problem {problem_id}')
 
     slug = problem.get("slug")
     if not isinstance(slug, str) or not slug:
-        raise LcError(f"problem {problem_id} is missing a slug")
+        raise LcError(f"Problem {problem_id} is missing a slug")
 
     return ROOT_DIR / difficulty_dir / range_dir_for(problem_id) / f"{problem_id:04d}-{slug}"
 
@@ -761,7 +761,7 @@ def open_in_vscode(solution_path: Path, readme_path: Path) -> None:
             stderr=subprocess.DEVNULL,
         )
     except FileNotFoundError:
-        print(f"\n{styled('note:', 'bold', 'yellow')} vs code cli `code` was not found; skipped opening files.")
+        print(f"\n{styled('Note:', 'bold', 'yellow')} VS Code CLI `code` was not found; skipped opening files.")
 
 
 def main() -> None:
@@ -770,7 +770,7 @@ def main() -> None:
     try:
         raise SystemExit(args.func(args))
     except LcError as exc:
-        print(f"{styled('error:', 'bold', 'red', stream=sys.stderr)} {exc}", file=sys.stderr)
+        print(f"{styled('Error:', 'bold', 'red', stream=sys.stderr)} {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
 
 
