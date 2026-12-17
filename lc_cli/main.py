@@ -179,9 +179,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="numeric leetcode frontend ID; default: the one problem folder with changes",
     )
     done_parser.add_argument("--message", "-m", help='commit message, default: "add q<id>"')
-    push_group = done_parser.add_mutually_exclusive_group()
-    push_group.add_argument("--push", action="store_true", help="push even when lc.json push_on_done is false")
-    push_group.add_argument("--no-push", "-np", action="store_true", help="commit without pushing")
+    done_parser.add_argument("--push", "-p", action="store_true", help="push after a successful commit")
     done_parser.add_argument("--dry-run", action="store_true", help="show what would be committed without staging")
     done_parser.set_defaults(func=done_problem)
 
@@ -298,7 +296,6 @@ def done_problem(args: argparse.Namespace) -> int:
     reject_untouched_starters(problem_dir)
 
     message = args.message or f"add q{problem_id}"
-    push = args.push or (not args.no_push and push_on_done())
     changed_paths = git_changed_paths(problem_dir)
 
     print_heading(f"finishing q{problem_id}", color="cyan")
@@ -313,7 +310,7 @@ def done_problem(args: argparse.Namespace) -> int:
     for path in changed_paths:
         print(f"  {styled(path, 'cyan')}")
     print_field("commit", message)
-    print_field("push", "yes" if push else "no")
+    print_field("push", "yes" if args.push else "no")
 
     outside_staged = git_staged_paths_outside(problem_dir)
     if outside_staged:
@@ -335,7 +332,7 @@ def done_problem(args: argparse.Namespace) -> int:
     forget_starters(problem_dir)
     print(f"\n{styled('committed', 'bold', 'green')}  {message}")
 
-    if push:
+    if args.push:
         git_run(["push"])
         print(styled("pushed", "bold", "green"))
 
@@ -415,13 +412,6 @@ def reject_untouched_starters(problem_dir: Path) -> None:
     if untouched:
         names = ", ".join(untouched)
         raise LcError(f"{names} is still the untouched starter from lc add; write your solution or delete the file")
-
-
-def push_on_done() -> bool:
-    value = load_config().get("push_on_done", True)
-    if not isinstance(value, bool):
-        raise LcError(f'{CONFIG_PATH.name} "push_on_done" must be true or false')
-    return value
 
 
 def resolve_local_problem_dir(problem_id: int) -> Path:

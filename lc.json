@@ -3,6 +3,5 @@
     "algorithms": "python3",
     "database": "postgresql",
     "javascript": "javascript"
-  },
-  "push_on_done": true
+  }
 }
