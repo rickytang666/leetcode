@@ -177,7 +177,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="numeric leetcode frontend ID; default: the one problem folder with changes",
     )
     done_parser.add_argument("--message", "-m", help='commit message, default: "add q<id>"')
-    done_parser.add_argument("--push", action="store_true", help="push after a successful commit")
+    push_group = done_parser.add_mutually_exclusive_group()
+    push_group.add_argument("--push", action="store_true", help="push even when lc.json push_on_done is false")
+    push_group.add_argument("--no-push", "-np", action="store_true", help="commit without pushing")
     done_parser.add_argument("--dry-run", action="store_true", help="show what would be committed without staging")
     done_parser.set_defaults(func=done_problem)
 
@@ -292,6 +294,7 @@ def done_problem(args: argparse.Namespace) -> int:
     validate_done_problem_dir(problem_dir)
 
     message = args.message or f"add q{problem_id}"
+    push = args.push or (not args.no_push and push_on_done())
     changed_paths = git_changed_paths(problem_dir)
 
     print_heading(f"finishing q{problem_id}", color="cyan")
@@ -306,6 +309,7 @@ def done_problem(args: argparse.Namespace) -> int:
     for path in changed_paths:
         print(f"  {styled(path, 'cyan')}")
     print_field("commit", message)
+    print_field("push", "yes" if push else "no")
 
     outside_staged = git_staged_paths_outside(problem_dir)
     if outside_staged:
@@ -326,7 +330,7 @@ def done_problem(args: argparse.Namespace) -> int:
     git_run(["commit", "-m", message, "--", str(problem_dir.relative_to(ROOT_DIR))])
     print(f"\n{styled('committed', 'bold', 'green')}  {message}")
 
-    if args.push:
+    if push:
         git_run(["push"])
         print(styled("pushed", "bold", "green"))
 
@@ -358,6 +362,13 @@ def detect_changed_problem_dir() -> Path:
         raise LcError("no problem folder has changes; pass a problem ID")
     paths = "\n".join(f"  - {path.relative_to(ROOT_DIR)}" for path in sorted(dirs))
     raise LcError(f"several problem folders have changes; pass a problem ID:\n{paths}")
+
+
+def push_on_done() -> bool:
+    value = load_config().get("push_on_done", True)
+    if not isinstance(value, bool):
+        raise LcError(f'{CONFIG_PATH.name} "push_on_done" must be true or false')
+    return value
 
 
 def resolve_local_problem_dir(problem_id: int) -> Path:
@@ -476,15 +487,20 @@ def problem_type(snippets: list[dict[str, Any]]) -> str:
     return "algorithms"
 
 
-def load_default_langs() -> dict[str, str]:
+def load_config() -> dict[str, Any]:
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise LcError(f"{CONFIG_PATH.name} is missing; pass a langSlug or restore it") from exc
+        raise LcError(f"{CONFIG_PATH.name} is missing; restore it") from exc
     except json.JSONDecodeError as exc:
         raise LcError(f"{CONFIG_PATH.name} is not valid JSON: {exc}") from exc
+    if not isinstance(config, dict):
+        raise LcError(f"{CONFIG_PATH.name} must be a JSON object")
+    return config
 
-    default_langs = config.get("default_langs") if isinstance(config, dict) else None
+
+def load_default_langs() -> dict[str, str]:
+    default_langs = load_config().get("default_langs")
     if not isinstance(default_langs, dict) or not all(isinstance(v, str) for v in default_langs.values()):
         raise LcError(f'{CONFIG_PATH.name} needs a "default_langs" object mapping problem type to langSlug')
     unknown = sorted(set(default_langs) - set(PROBLEM_TYPES))
